@@ -15,7 +15,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -26,51 +26,40 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Prepare Android SDK licenses
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER=$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -name sdkmanager 2>/dev/null | head -n 1)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 || true
+          fi
 
-      - name: Install dependencies
-        run: npm install --legacy-peer-deps
+      - name: Install web dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Build web app (offline bundle)
         run: npx vite build --base=./
 
       - name: Install Capacitor Android (v6)
-        run: npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+        run: npm install --no-save --legacy-peer-deps --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
 
       - name: Generate Android project & configure Landscape fullscreen
         run: |
-          if [ ! -d "android" ]; then
-            npx cap add android
-          fi
+          rm -rf android
+          npx cap add android
           npx cap sync android
-          node -e "
-            const fs = require('fs');
-            const manifestPath = 'android/app/src/main/AndroidManifest.xml';
-            let xml = fs.readFileSync(manifestPath, 'utf8');
-            if (!xml.includes('android:screenOrientation=')) {
-              xml = xml.replace(/<activity\s/, '<activity android:screenOrientation=\"sensorLandscape\" ');
-            }
-            if (!xml.includes('android:keepScreenOn=')) {
-              xml = xml.replace(/<activity\s/, '<activity android:keepScreenOn=\"true\" ');
-            }
-            fs.writeFileSync(manifestPath, xml, 'utf8');
-            const stylesPath = 'android/app/src/main/res/values/styles.xml';
-            if (fs.existsSync(stylesPath)) {
-              let styles = fs.readFileSync(stylesPath, 'utf8');
-              if (!styles.includes('android:windowFullscreen')) {
-                styles = styles.replace('</style>', '    <item name=\"android:windowFullscreen\">true</item>\n    </style>');
-                fs.writeFileSync(stylesPath, styles, 'utf8');
-              }
-            }
-          "
+          node scripts/patch-android.mjs
 
       - name: Build Debug APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk ../Street-Apex-3D.apk
+          ls -lh ../Street-Apex-3D.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -80,6 +69,7 @@ jobs:
           retention-days: 30
 
       - name: Publish APK to GitHub Releases
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk

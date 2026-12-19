@@ -2,7 +2,6 @@
   "appId": "com.baolong.streetapex3d",
   "appName": "Street Apex 3D",
   "webDir": "dist",
-  "bundledWebRuntime": false,
   "server": {
     "androidScheme": "https"
   },
