@@ -1,0 +1,6 @@
+{
+  "name": "Street Apex 3D",
+  "description": "3D street racing, police chase, 360 garage, and track builder game — Game by Bao Long.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
